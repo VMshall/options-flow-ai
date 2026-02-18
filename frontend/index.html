@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Options Flow AI</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen">
+  <header class="border-b border-gray-800 px-6 py-4">
+    <div class="max-w-5xl mx-auto flex items-center gap-3">
+      <span class="text-xl">📈</span>
+      <h1 class="text-xl font-semibold">Options Flow AI</h1>
+      <span class="text-xs text-gray-500 ml-auto">powered by Claude</span>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-6 py-8 space-y-6">
+    <div class="bg-gray-900 border border-gray-800 rounded-xl p-6 space-y-4">
+      <div class="flex gap-3">
+        <input id="ticker" type="text" placeholder="Ticker (e.g. NVDA)" class="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm w-36 font-mono uppercase focus:outline-none focus:border-purple-500" value="NVDA">
+        <button onclick="addFlowRow()" class="bg-gray-700 hover:bg-gray-600 text-white text-sm px-4 rounded-lg">+ Add Flow</button>
+        <button onclick="analyzeFlow()" class="ml-auto bg-purple-600 hover:bg-purple-500 text-white font-medium text-sm px-5 rounded-lg">Analyze Flow</button>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs">
+          <thead><tr class="text-gray-500 border-b border-gray-800">
+            <th class="text-left py-2 pr-2">Strike</th>
+            <th class="text-left py-2 pr-2">Expiry</th>
+            <th class="text-left py-2 pr-2">Type</th>
+            <th class="text-left py-2 pr-2">Volume</th>
+            <th class="text-left py-2 pr-2">Open Int.</th>
+            <th class="text-left py-2 pr-2">Premium ($)</th>
+            <th class="py-2"></th>
+          </tr></thead>
+          <tbody id="flowTable"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="loading" class="hidden text-center py-8 text-gray-400">
+      <div class="inline-block animate-spin rounded-full h-7 w-7 border-2 border-purple-400 border-t-transparent mb-2"></div>
+      <p class="text-sm">Interpreting options flow…</p>
+    </div>
+
+    <div id="result" class="hidden space-y-4"></div>
+  </main>
+
+  <script>
+    const API = '';
+    let flows = [
+      { strike: 500, expiry: '2024-03-15', type: 'call', volume: 15000, open_interest: 2500, premium_usd: 2800000, unusual_score: 9.2 },
+      { strike: 480, expiry: '2024-02-16', type: 'call', volume: 8500, open_interest: 1200, premium_usd: 1100000, unusual_score: 7.8 },
+      { strike: 450, expiry: '2024-01-19', type: 'put', volume: 3200, open_interest: 8900, premium_usd: 420000, unusual_score: 3.1 },
+    ];
+
+    function renderFlows() {
+      document.getElementById('flowTable').innerHTML = flows.map((f, i) => `
+        <tr class="border-b border-gray-800/50">
+          <td class="py-1.5 pr-2"><input type="number" value="${f.strike}" onchange="flows[${i}].strike=parseFloat(this.value)" class="bg-gray-800 rounded px-2 py-1 w-20 text-xs focus:outline-none border border-transparent"></td>
+          <td class="py-1.5 pr-2"><input value="${f.expiry}" onchange="flows[${i}].expiry=this.value" class="bg-gray-800 rounded px-2 py-1 w-24 text-xs focus:outline-none border border-transparent"></td>
+          <td class="py-1.5 pr-2">
+            <select onchange="flows[${i}].type=this.value" class="bg-gray-800 rounded px-2 py-1 text-xs focus:outline-none border border-transparent">
+              <option ${f.type==='call'?'selected':''}>call</option>
+              <option ${f.type==='put'?'selected':''}>put</option>
+            </select>
+          </td>
+          <td class="py-1.5 pr-2"><input type="number" value="${f.volume}" onchange="flows[${i}].volume=parseInt(this.value)" class="bg-gray-800 rounded px-2 py-1 w-20 text-xs focus:outline-none border border-transparent"></td>
+          <td class="py-1.5 pr-2"><input type="number" value="${f.open_interest}" onchange="flows[${i}].open_interest=parseInt(this.value)" class="bg-gray-800 rounded px-2 py-1 w-20 text-xs focus:outline-none border border-transparent"></td>
+          <td class="py-1.5 pr-2"><input type="number" value="${f.premium_usd}" onchange="flows[${i}].premium_usd=parseFloat(this.value)" class="bg-gray-800 rounded px-2 py-1 w-28 text-xs focus:outline-none border border-transparent"></td>
+          <td class="py-1.5"><button onclick="flows.splice(${i},1);renderFlows()" class="text-gray-600 hover:text-red-400">✕</button></td>
+        </tr>`).join('');
+    }
+
+    function addFlowRow() {
+      flows.push({ strike: 0, expiry: '', type: 'call', volume: 0, open_interest: 0, premium_usd: 0 });
+      renderFlows();
+    }
+
+    async function analyzeFlow() {
+      document.getElementById('loading').classList.remove('hidden');
+      document.getElementById('result').classList.add('hidden');
+      try {
+        const res = await fetch(`${API}/analyze`, {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({ ticker: document.getElementById('ticker').value, flow_data: flows })
+        });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.detail);
+        const bColors = { bullish:'text-emerald-400 border-emerald-700', bearish:'text-red-400 border-red-700', neutral:'text-gray-400 border-gray-700' };
+        document.getElementById('result').innerHTML = `
+          <div class="bg-gray-900 border ${(bColors[d.directional_bias]||'border-gray-700').split(' ')[1]} rounded-xl p-5">
+            <div class="flex items-center gap-3 mb-2">
+              <span class="text-2xl font-bold ${(bColors[d.directional_bias]||'text-gray-400').split(' ')[0]}">${d.directional_bias?.toUpperCase()}</span>
+              <span class="text-xs bg-gray-700 text-gray-300 px-2 py-0.5 rounded">${d.conviction} conviction</span>
+              <span class="text-xs text-gray-500">${d.flow_type}</span>
+            </div>
+            <p class="text-sm text-gray-300 leading-relaxed">${d.interpretation}</p>
+          </div>
+          <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+            <h4 class="text-xs font-semibold text-purple-400 uppercase tracking-wider mb-3">Key Signals</h4>
+            <div class="space-y-2">${(d.key_signals||[]).map(s => `<div class="bg-gray-800/50 rounded-lg p-3"><div class="text-sm font-medium">${s.signal}</div><div class="text-xs text-gray-500">${s.explanation}</div></div>`).join('')}</div>
+          </div>
+          <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+            <h4 class="text-xs font-semibold text-yellow-400 uppercase tracking-wider mb-3">Risk Scenarios</h4>
+            <div class="space-y-2">${(d.risk_scenarios||[]).map(s => `<div class="flex gap-3 bg-gray-800/30 rounded-lg p-3"><div class="flex-1"><div class="text-sm">${s.scenario}</div><div class="text-xs text-gray-500">Impact: ${s.impact}</div></div><span class="text-xs text-gray-400">${s.probability}</span></div>`).join('')}</div>
+          </div>
+          ${d.suggested_reading ? `<div class="bg-gray-800/40 border border-gray-700 rounded-xl p-4"><span class="text-xs text-gray-500">To confirm thesis: </span><span class="text-sm text-gray-300">${d.suggested_reading}</span></div>` : ''}
+        `;
+        document.getElementById('result').classList.remove('hidden');
+      } catch(e) { alert('Error: '+e.message); }
+      finally { document.getElementById('loading').classList.add('hidden'); }
+    }
+
+    renderFlows();
+  </script>
+</body>
+</html>
